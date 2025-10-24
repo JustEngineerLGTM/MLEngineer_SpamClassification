@@ -11,9 +11,10 @@ builder.Services.AddSwaggerGen();
 SchemaDefinition.Create(typeof(ModelInput));
 SchemaDefinition.Create(typeof(ModelOutput));
 
+var modelPath = builder.Configuration["MLModelPath"] = "";
 builder.Services.AddPredictionEnginePool<ModelInput, ModelOutput>()
     .FromFile(
-        filePath: "./Models/model.zip",
+        filePath: modelPath,
         watchForChanges: true
     );
 

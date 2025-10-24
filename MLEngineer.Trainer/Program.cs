@@ -6,12 +6,16 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.ML;
 using Microsoft.ML.AutoML;
 using MLEngineer.Trainer.Context;
-using MLEngineer.Trainer.Models;
+
+using MLEngineer.Trainer.Repositories;
 using Spectre.Console;
+
 var builder = Host.CreateApplicationBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-builder.Services.AddDbContext<MyDbContext>(opt => opt.UseNpgsql(connectionString));
+var modelPath = builder.Configuration["MLModelPath"] = "";
 
+builder.Services.AddDbContextFactory<MyDbContext>(opt => opt.UseNpgsql(connectionString));
+builder.Services.AddTransient<MessageRepository>();
 using var host = builder.Build();
 var mlContext = new MLContext(42);
 
@@ -21,138 +25,15 @@ await using var db = host.Services.GetRequiredService<MyDbContext>();
 var criticalDate = DateTime.UtcNow.AddMonths(-6);
 var criticalMsgCount = 5;
 
+var messageRepository = host.Services.GetRequiredService<MessageRepository>();
 
-// Загружаем только необходимые данные
-var messages = db.Messages
-    .Where(m => m.Text != null && m.CreatedAt >= criticalDate)
-    .AsNoTracking()
-    .ToList();
-
-var falseNegatives = db.FalseNegativeMessages
-    .AsNoTracking()
-    .Select(fn => new
-    {
-        fn.ChatId, fn.MessageId
-    })
-    .ToList()
-    .Select(fn => (fn.ChatId, fn.MessageId))
-    .ToHashSet();
-
-var bannedByBot = db.BannedByBot
-    .AsNoTracking()
-    .Select(b => new
-    {
-        ChatId = b.BannedInChatId, b.MessageId
-    })
-    .ToList()
-    .Select(b => (b.ChatId, b.MessageId))
-    .ToHashSet();
-
-var falsePositiveUserIds = db.FalsePositiveUsers
-    .AsNoTracking()
-    .Select(fpu => fpu.UserId)
-    .ToHashSet();
-
-var falsePositiveTexts = db.FalsePositiveMessages
-    .AsNoTracking()
-    .Select(fpm => fpm.Text)
-    .ToHashSet();
-
-var banneds = db.Banned
-    .Where(b => b.BannedAt >= criticalDate)
-    .AsNoTracking()
-    .ToList();
-
-// Отфильтруем реально забаненных
-var reallyBanned = banneds
-    .Where(b =>
-        !falsePositiveUserIds.Contains(b.BannedUserId) &&
-        !falsePositiveTexts.Any(fpm => b.MessageText != null && b.MessageText.StartsWith(fpm))
-    );
-
-// Создаём HashSet для быстрой проверки
-var enumerable = reallyBanned.ToList();
-var reallyBannedSet = enumerable
-    .Select(rb => (rb.MessageId, ChatId: rb.BannedInChatId))
-    .ToHashSet();
-
-var reallyBannedTexts = enumerable
-    .Where(rb => rb.MessageText != null)
-    .Select(rb => rb.MessageText!)
-    .ToHashSet();
-
-// Активность пользователей
-var messageCountsByUser = messages
-    .GroupBy(m => m.UserId)
-    .ToDictionary(g => g.Key, g => g.Count());
-
-// Основная логика
-var mixedRaw = messages
-    .Select(m =>
-    {
-        var lessThanN = !messageCountsByUser.TryGetValue(m.UserId, out var count) || count < criticalMsgCount;
-        var emojiCount = m.Text!.EnumerateRunes().Count(c => c.Value is >= 0x1F300 and <= 0x1F9FF);
-
-        return new
-        {
-            Text = m.Text!,
-            m.UserId,
-            m.ChatId,
-            m.MessageId,
-            LessThanNMessages = lessThanN,
-            MoreThanNEmojis = emojiCount,
-            Spam =
-                falseNegatives.Contains((m.ChatId, m.MessageId)) ||
-                bannedByBot.Contains((m.ChatId, m.MessageId)) ||
-                reallyBannedSet.Contains((m.MessageId, m.ChatId)) ||
-                reallyBannedTexts.Contains(m.Text!)
-        };
-    });
-
-// Формируем входные данные
-var raw = mixedRaw.ToList();
-var spamFromMessages = raw
-    .Where(x => x.Spam)
-    .Select(x => new ModelInput
-    {
-        Text = x.Text,
-        Label = true,
-        //LessThanNMessages = x.LessThanNMessages,
-        EmojisCount = x.MoreThanNEmojis
-    });
-
-// Добавляем тексты из забаненных
-var spamFromBanned = enumerable
-    .Where(rb => !string.IsNullOrWhiteSpace(rb.MessageText))
-    .Select(rb =>
-    {
-        var emojiCount = rb.MessageText!.EnumerateRunes().Count(c => c.Value is >= 0x1F300 and <= 0x1F9FF);
-        return new ModelInput
-        {
-            Text = rb.MessageText!,
-            Label = true,
-            //LessThanNMessages = true, 
-            EmojisCount = emojiCount
-        };
-    });
-
-var spamList = spamFromMessages.Concat(spamFromBanned).Distinct();
-
-var goodList = raw
-    .Where(x => !x.Spam)
-    .Select(x => new ModelInput
-    {
-        Text = x.Text,
-        Label = false,
-        //LessThanNMessages = x.LessThanNMessages,
-        EmojisCount = x.MoreThanNEmojis
-    });
+var trainDataMessage = messageRepository.GetTrainingData(criticalDate, criticalMsgCount);
 
 // Подсчёт
-var modelInputs = spamList.ToList();
-var spamCount = modelInputs.Count;
-var inputs = goodList.ToList();
-var goodCount = inputs.Count;
+var spamList = trainDataMessage.Result.Where(x => x.Label).ToList();
+var goodList = trainDataMessage.Result.Where(x => !x.Label).ToList();
+var spamCount = spamList.Count;
+var goodCount = goodList.Count;
 
 AnsiConsole.MarkupLine($"[yellow]Спам (true):[/] {spamCount}");
 AnsiConsole.MarkupLine($"[yellow]Обычные (false):[/] {goodCount}");
@@ -162,8 +43,8 @@ var testFraction = 0.2;
 
 // Балансируем данные
 var minCount = Math.Min(spamCount, goodCount);
-var balancedSpam = modelInputs.OrderBy(_ => random.Next()).Take(minCount);
-var balancedNormal = inputs.OrderBy(_ => random.Next()).Take(minCount);
+var balancedSpam = spamList.OrderBy(_ => random.Next()).Take(minCount);
+var balancedNormal = goodList.OrderBy(_ => random.Next()).Take(minCount);
 
 
 var balancedData = balancedSpam
@@ -191,7 +72,7 @@ var stopwatch = Stopwatch.StartNew();
 // Настройка эксперимента
 var experimentSettings = new BinaryExperimentSettings
 {
-    MaxExperimentTimeInSeconds = 600,
+    MaxExperimentTimeInSeconds = 30,
     OptimizingMetric = BinaryClassificationMetric.F1Score
 };
 
@@ -227,8 +108,7 @@ if (counts.Count >= 2 && counts[0].Count >= 2 && counts[1].Count >= 2)
     AnsiConsole.MarkupLine($"False Negatives: [red]{counts[1][0]:F0}[/]");
     AnsiConsole.MarkupLine($"True Positives: [blue]{counts[1][1]:F0}[/]");
 }
-
-var modelPath = "./Models/model.zip";
+Directory.CreateDirectory("Models");
 mlContext.Model.Save(model, trainData.Schema, modelPath);
 AnsiConsole.MarkupLine($"\n[blue]Модель сохранена:[/] {modelPath}");
 AnsiConsole.MarkupLine("[green]✓ Модель готова к использованию в API![/]");

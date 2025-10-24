@@ -27,7 +27,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="db\" />
+      <Folder Include="db\Vahter-2025_10_20_12_22_51-dump.sql\" />
     </ItemGroup>
 
 </Project>
