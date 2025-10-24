@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <UserSecretsId>f0cbb219-8bdf-4b53-9897-0404e9b1e6f7</UserSecretsId>
+        <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="CsvHelper" Version="33.1.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.10"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.10">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.10"/>
+        <PackageReference Include="Microsoft.ML" Version="5.0.0-preview.25503.2"/>
+        <PackageReference Include="Microsoft.ML.AutoML" Version="0.22.2"/>
+        <PackageReference Include="Microsoft.ML.FastTree" Version="4.0.2"/>
+        <PackageReference Include="Microsoft.ML.LightGbm" Version="4.0.2"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4"/>
+        <PackageReference Include="SentimentAnalysis.Core" Version="1.0.5802.20683"/>
+        <PackageReference Include="Spectre.Console" Version="0.52.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="db\" />
+    </ItemGroup>
+
+</Project>
