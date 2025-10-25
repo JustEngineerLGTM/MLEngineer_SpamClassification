@@ -11,7 +11,7 @@ builder.Services.AddSwaggerGen();
 SchemaDefinition.Create(typeof(ModelInput));
 SchemaDefinition.Create(typeof(ModelOutput));
 
-var modelPath = builder.Configuration["MLModelPath"] = "";
+var modelPath = builder.Configuration["ModelPath"];
 builder.Services.AddPredictionEnginePool<ModelInput, ModelOutput>()
     .FromFile(
         filePath: modelPath,
@@ -29,7 +29,7 @@ if (app.Environment.IsDevelopment())
 app.MapPost("/predict", (ModelInput input, PredictionEnginePool<ModelInput, ModelOutput> pool) =>
 {
     var output = pool.Predict(input);
-    return Results.Ok(new { output.IsSpam });
+    return Results.Ok(new { output.IsSpam, output.Score });
 });
 
 app.Run();

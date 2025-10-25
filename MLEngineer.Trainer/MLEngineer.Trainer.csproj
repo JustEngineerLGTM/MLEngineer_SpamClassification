@@ -30,4 +30,10 @@
       <Folder Include="db\Vahter-2025_10_20_12_22_51-dump.sql\" />
     </ItemGroup>
 
+    <ItemGroup>
+      <None Update="appsettings.json">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
 </Project>

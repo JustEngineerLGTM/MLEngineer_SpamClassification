@@ -5,7 +5,7 @@ namespace MLEngineer.Trainer.Repositories;
 
 public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
 {
-    public Task<List<ModelInput>> GetTrainingData(DateTime criticalDate, int criticalMsgCount)
+    public Task<List<ModelInput>> GetMessageData(DateTime criticalDate, int criticalMsgCount)
     {
         var db = dbContextFactory.CreateDbContext();
 
@@ -56,7 +56,7 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
                 !falsePositiveTexts.Any(fpm => b.MessageText != null && b.MessageText.StartsWith(fpm))
             );
 
-        // Создаём HashSet для быстрой проверки
+        // Создаём HashSet
         var enumerable = reallyBanned.ToList();
 
         var reallyBannedSet = enumerable
@@ -104,7 +104,7 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
             .Select(x => new ModelInput
             {
                 Text = x.Text,
-                Label = true,
+                IsSpam = true,
                 LessThanNMessages = x.LessThanNMessages,
                 EmojisCount = x.MoreThanNEmojis
             });
@@ -118,8 +118,8 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
                 return new ModelInput
                 {
                     Text = rb.MessageText!,
-                    Label = true,
-                    //LessThanNMessages = true, 
+                    IsSpam = true,
+                    LessThanNMessages = true, 
                     EmojisCount = emojiCount
                 };
             });
@@ -131,7 +131,7 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
             .Select(x => new ModelInput
             {
                 Text = x.Text,
-                Label = false,
+                IsSpam = false,
                 LessThanNMessages = x.LessThanNMessages,
                 EmojisCount = x.MoreThanNEmojis
             });

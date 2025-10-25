@@ -12,7 +12,8 @@ using Spectre.Console;
 
 var builder = Host.CreateApplicationBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-var modelPath = builder.Configuration["MLModelPath"] = "";
+var modelPath = builder.Configuration["ModelPath"];
+
 
 builder.Services.AddDbContextFactory<MyDbContext>(opt => opt.UseNpgsql(connectionString));
 builder.Services.AddTransient<MessageRepository>();
@@ -22,16 +23,16 @@ var mlContext = new MLContext(42);
 AnsiConsole.MarkupLine("[yellow]Загружаем данные из БД[/]");
 
 await using var db = host.Services.GetRequiredService<MyDbContext>();
-var criticalDate = DateTime.UtcNow.AddMonths(-6);
+var criticalDate = DateTime.UtcNow.AddMonths(-12);
 var criticalMsgCount = 5;
 
 var messageRepository = host.Services.GetRequiredService<MessageRepository>();
 
-var trainDataMessage = messageRepository.GetTrainingData(criticalDate, criticalMsgCount);
+var trainDataMessage = messageRepository.GetMessageData(criticalDate, criticalMsgCount);
 
 // Подсчёт
-var spamList = trainDataMessage.Result.Where(x => x.Label).ToList();
-var goodList = trainDataMessage.Result.Where(x => !x.Label).ToList();
+var spamList = trainDataMessage.Result.Where(x => x.IsSpam).ToList();
+var goodList = trainDataMessage.Result.Where(x => !x.IsSpam).ToList();
 var spamCount = spamList.Count;
 var goodCount = goodList.Count;
 
@@ -56,9 +57,9 @@ var testCount = (int)(balancedData.Count * testFraction);
 var testDataList = balancedData.Take(testCount).ToList();
 var trainDataList = balancedData.Skip(testCount).ToList();
 
-if (!trainDataList.Any(x => x.Label) || trainDataList.All(x => x.Label))
+if (!trainDataList.Any(x => x.IsSpam) || trainDataList.All(x => x.IsSpam))
     throw new Exception("Train data must contain both classes.");
-if (!testDataList.Any(x => x.Label) || testDataList.All(x => x.Label))
+if (!testDataList.Any(x => x.IsSpam) || testDataList.All(x => x.IsSpam))
     throw new Exception("Test data must contain both classes.");
 
 var trainData = mlContext.Data.LoadFromEnumerable(trainDataList);
@@ -72,8 +73,8 @@ var stopwatch = Stopwatch.StartNew();
 // Настройка эксперимента
 var experimentSettings = new BinaryExperimentSettings
 {
-    MaxExperimentTimeInSeconds = 30,
-    OptimizingMetric = BinaryClassificationMetric.F1Score
+    MaxExperimentTimeInSeconds = 300,
+    OptimizingMetric = BinaryClassificationMetric.PositiveRecall
 };
 
 // Запуск
@@ -108,7 +109,7 @@ if (counts.Count >= 2 && counts[0].Count >= 2 && counts[1].Count >= 2)
     AnsiConsole.MarkupLine($"False Negatives: [red]{counts[1][0]:F0}[/]");
     AnsiConsole.MarkupLine($"True Positives: [blue]{counts[1][1]:F0}[/]");
 }
-Directory.CreateDirectory("Models");
+Directory.CreateDirectory(Directory.GetDirectoryRoot(modelPath!) ?? throw new InvalidOperationException());
 mlContext.Model.Save(model, trainData.Schema, modelPath);
 AnsiConsole.MarkupLine($"\n[blue]Модель сохранена:[/] {modelPath}");
 AnsiConsole.MarkupLine("[green]✓ Модель готова к использованию в API![/]");
