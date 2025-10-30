@@ -1,7 +1,6 @@
 using Microsoft.Extensions.ML;
-using MLEngineer.API.Models;
 using Microsoft.ML.Data;
-
+using MLEngineer.API.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
@@ -14,8 +13,8 @@ SchemaDefinition.Create(typeof(ModelOutput));
 var modelPath = builder.Configuration["ModelPath"];
 builder.Services.AddPredictionEnginePool<ModelInput, ModelOutput>()
     .FromFile(
-        filePath: modelPath,
-        watchForChanges: true
+        modelPath,
+        true
     );
 
 var app = builder.Build();
@@ -29,7 +28,10 @@ if (app.Environment.IsDevelopment())
 app.MapPost("/predict", (ModelInput input, PredictionEnginePool<ModelInput, ModelOutput> pool) =>
 {
     var output = pool.Predict(input);
-    return Results.Ok(new { output.IsSpam, output.Score });
+    return Results.Ok(new
+    {
+        output.IsSpam, output.Score
+    });
 });
 
 app.Run();

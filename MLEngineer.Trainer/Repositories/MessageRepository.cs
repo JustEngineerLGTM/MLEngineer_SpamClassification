@@ -5,49 +5,51 @@ namespace MLEngineer.Trainer.Repositories;
 
 public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
 {
-    public Task<List<ModelInput>> GetMessageData(DateTime criticalDate, int criticalMsgCount)
+    public async Task<List<ModelInput>> GetMessageData(DateTime criticalDate, int criticalMsgCount)
     {
-        var db = dbContextFactory.CreateDbContext();
+        await using var db = dbContextFactory.CreateDbContext();
 
-        var messages = db.Messages
+        var messages = await db.Messages
             .Where(m => m.Text != null && m.CreatedAt >= criticalDate)
             .AsNoTracking()
-            .ToList();
+            .ToListAsync();
 
-        var falseNegatives = db.FalseNegativeMessages
-            .AsNoTracking()
-            .Select(fn => new
-            {
-                fn.ChatId, fn.MessageId
-            })
-            .ToList()
+        var falseNegatives = (await db.FalseNegativeMessages
+                .AsNoTracking()
+                .Select(fn => new
+                {
+                    fn.ChatId, fn.MessageId
+                })
+                .ToListAsync())
             .Select(fn => (fn.ChatId, fn.MessageId))
             .ToHashSet();
 
-        var bannedByBot = db.BannedByBot
-            .AsNoTracking()
-            .Select(b => new
-            {
-                ChatId = b.BannedInChatId, b.MessageId
-            })
-            .ToList()
+        var bannedByBot = (await db.BannedByBot
+                .AsNoTracking()
+                .Select(b => new
+                {
+                    ChatId = b.BannedInChatId, b.MessageId
+                })
+                .ToListAsync())
             .Select(b => (b.ChatId, b.MessageId))
             .ToHashSet();
 
-        var falsePositiveUserIds = db.FalsePositiveUsers
-            .AsNoTracking()
-            .Select(fpu => fpu.UserId)
+        var falsePositiveUserIds = (await db.FalsePositiveUsers
+                .AsNoTracking()
+                .Select(fpu => fpu.UserId)
+                .ToListAsync())
             .ToHashSet();
 
-        var falsePositiveTexts = db.FalsePositiveMessages
-            .AsNoTracking()
-            .Select(fpm => fpm.Text)
+        var falsePositiveTexts = (await db.FalsePositiveMessages
+                .AsNoTracking()
+                .Select(fpm => fpm.Text)
+                .ToListAsync())
             .ToHashSet();
 
-        var banneds = db.Banned
+        var banneds = await db.Banned
             .Where(b => b.BannedAt >= criticalDate)
             .AsNoTracking()
-            .ToList();
+            .ToListAsync();
 
         // Отфильтруем забаненных
         var reallyBanned = banneds
@@ -103,10 +105,7 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
             .Where(x => x.Spam)
             .Select(x => new ModelInput
             {
-                Text = x.Text,
-                IsSpam = true,
-                LessThanNMessages = x.LessThanNMessages,
-                EmojisCount = x.MoreThanNEmojis
+                Text = x.Text, IsSpam = true, LessThanNMessages = x.LessThanNMessages, EmojisCount = x.MoreThanNEmojis
             });
 
         // Добавляем тексты из забаненных
@@ -117,10 +116,7 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
                 var emojiCount = rb.MessageText!.EnumerateRunes().Count(c => c.Value is >= 0x1F300 and <= 0x1F9FF);
                 return new ModelInput
                 {
-                    Text = rb.MessageText!,
-                    IsSpam = true,
-                    LessThanNMessages = true, 
-                    EmojisCount = emojiCount
+                    Text = rb.MessageText!, IsSpam = true, LessThanNMessages = true, EmojisCount = emojiCount
                 };
             });
 
@@ -130,11 +126,9 @@ public class MessageRepository(IDbContextFactory<MyDbContext> dbContextFactory)
             .Where(x => !x.Spam)
             .Select(x => new ModelInput
             {
-                Text = x.Text,
-                IsSpam = false,
-                LessThanNMessages = x.LessThanNMessages,
-                EmojisCount = x.MoreThanNEmojis
+                Text = x.Text, IsSpam = false, LessThanNMessages = x.LessThanNMessages, EmojisCount = x.MoreThanNEmojis
             });
-        return Task.FromResult(spamList.Concat(goodList).ToList());
+
+        return spamList.Concat(goodList).ToList();
     }
 }

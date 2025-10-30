@@ -85,7 +85,7 @@ public partial class MyDbContext : DbContext
             entity.HasOne(d => d.User).WithOne(p => p.FalsePositiveUser)
                 .HasConstraintName("false_positive_users_user_id_fkey");
         });
-        
+
 
         modelBuilder.Entity<Message>(entity =>
         {

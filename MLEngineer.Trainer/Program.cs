@@ -6,10 +6,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.ML;
 using Microsoft.ML.AutoML;
 using MLEngineer.Trainer.Context;
-
+using MLEngineer.Trainer.Models;
 using MLEngineer.Trainer.Repositories;
 using Spectre.Console;
-
 var builder = Host.CreateApplicationBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 var modelPath = builder.Configuration["ModelPath"];
@@ -40,7 +39,7 @@ AnsiConsole.MarkupLine($"[yellow]Спам (true):[/] {spamCount}");
 AnsiConsole.MarkupLine($"[yellow]Обычные (false):[/] {goodCount}");
 
 var random = new Random(42);
-var testFraction = 0.2;
+var testFraction = 0.05;
 
 // Балансируем данные
 var minCount = Math.Min(spamCount, goodCount);
@@ -73,7 +72,6 @@ var stopwatch = Stopwatch.StartNew();
 // Настройка эксперимента
 var experimentSettings = new BinaryExperimentSettings
 {
-    MaxExperimentTimeInSeconds = 300,
     OptimizingMetric = BinaryClassificationMetric.PositiveRecall
 };
 
@@ -81,7 +79,9 @@ var experimentSettings = new BinaryExperimentSettings
 var experiment = mlContext.Auto().CreateBinaryClassificationExperiment(experimentSettings);
 var experimentResult = experiment.Execute(
     trainData,
-    testData);
+    testData,
+    nameof(ModelInput.IsSpam)
+);
 
 AnsiConsole.MarkupLine(
     $"[yellow]Время обучения: {stopwatch.Elapsed.TotalSeconds:F2} сек ({stopwatch.Elapsed:mm\\:ss\\.fff})[/]");
@@ -109,6 +109,7 @@ if (counts.Count >= 2 && counts[0].Count >= 2 && counts[1].Count >= 2)
     AnsiConsole.MarkupLine($"False Negatives: [red]{counts[1][0]:F0}[/]");
     AnsiConsole.MarkupLine($"True Positives: [blue]{counts[1][1]:F0}[/]");
 }
+
 Directory.CreateDirectory(Directory.GetDirectoryRoot(modelPath!) ?? throw new InvalidOperationException());
 mlContext.Model.Save(model, trainData.Schema, modelPath);
 AnsiConsole.MarkupLine($"\n[blue]Модель сохранена:[/] {modelPath}");
